@@ -1,6 +1,7 @@
 #import <UIKit/UIKit.h>
 #import <AVFoundation/AVFoundation.h>
 #import <CommonCrypto/CommonKeyDerivation.h>
+#import "game.h"
 
 /* Accounts stay on this phone. Only a salted hash of each password is stored. */
 static NSData *HashPassword(NSString *password, NSString *salt) {
@@ -26,6 +27,8 @@ static NSDictionary *SavedAccounts(void) {
     int gender;
     UIImageView *homeView;
     UILabel *helloLabel;
+    UIButton *gameBox;
+    GameView *game;
     UITextField *loginName, *loginPass;
     UIView *loginFade;
     UILabel *loginHint;
@@ -304,6 +307,21 @@ static NSDictionary *SavedAccounts(void) {
     NSString *pages[3] = { @"home.png", @"games.png", @"avatar.png" };
     homeView.image = [UIImage imageNamed:pages[tab.tag]];
     helloLabel.hidden = (tab.tag != 0);
+    gameBox.hidden = (tab.tag != 1);
+}
+- (BOOL)prefersStatusBarHidden {
+    return game != nil;
+}
+- (void)startGame {
+    if (game) return;
+    game = [[GameView alloc] initInView:self.view target:self exit:@selector(exitGame)];
+    [self setNeedsStatusBarAppearanceUpdate];
+}
+- (void)exitGame {
+    [game stop];
+    [game release];
+    game = nil;
+    [self setNeedsStatusBarAppearanceUpdate];
 }
 - (void)videoDone {
     [[NSNotificationCenter defaultCenter] removeObserver:self];
@@ -332,6 +350,13 @@ static NSDictionary *SavedAccounts(void) {
         [tab addTarget:self action:@selector(showTab:) forControlEvents:UIControlEventTouchUpInside];
         [home addSubview:tab];
     }
+    /* the game tile on the Games tab: replace gamebox.png with your own picture */
+    gameBox = [UIButton buttonWithType:UIButtonTypeCustom];
+    gameBox.frame = CGRectMake(16, self.view.bounds.size.height * 0.095 + 16, 110, 110);
+    [gameBox setBackgroundImage:[UIImage imageNamed:@"gamebox.png"] forState:UIControlStateNormal];
+    [gameBox addTarget:self action:@selector(startGame) forControlEvents:UIControlEventTouchUpInside];
+    gameBox.hidden = YES;
+    [home addSubview:gameBox];
     [self.view insertSubview:home belowSubview:videoView];
     [home release];
     [UIView animateWithDuration:0.3 animations:^{ videoView.alpha = 0.0; }
