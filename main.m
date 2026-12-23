@@ -1,10 +1,15 @@
 #import <UIKit/UIKit.h>
 #import <AVFoundation/AVFoundation.h>
 
-@interface ViewController : UIViewController {
+@interface ViewController : UIViewController <UITextFieldDelegate> {
     AVPlayer *player;
     UIView *videoView;
     UIView *sheet;
+    UITextField *fields[4]; /* username, password, confirm, email */
+    UIView *genderMark, *signupFade;
+    UILabel *hint;
+    NSString *greetName; /* the only thing kept, and only until the app closes */
+    int gender;
 }
 @end
 
@@ -46,6 +51,7 @@
 }
 /* Slides a picture panel up from the bottom. The text boxes are only part of the picture. */
 - (UIImageView *)openSheet:(NSString *)name {
+    [self.view endEditing:YES];
     [sheet removeFromSuperview];
     sheet = [[[UIView alloc] initWithFrame:self.view.bounds] autorelease];
     sheet.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.2];
@@ -70,10 +76,95 @@
 - (void)openSignup {
     UIImageView *card = [self openSheet:@"signup.png"];
     CGFloat k = card.bounds.size.width / 574;
+    gender = 0;
+    /* tapping an empty part of the panel closes the keyboard */
+    [self addButton:CGRectMake(0, 0, 574, 960) scale:k action:@selector(hideKeyboard) to:card];
     [self addButton:CGRectMake(470, 28, 104, 50) scale:k action:@selector(openLogin) to:card];
     [self addButton:CGRectMake(88, 854, 190, 82) scale:k action:@selector(closeSheet) to:card];
+    NSString *names[4] = { @"Username", @"Password", @"Confirm Password", @"Email (optional)" };
+    CGFloat tops[4] = { 120, 241, 363, 485 };
+    for (int i = 0; i < 4; i++) {
+        UITextField *field = [[[UITextField alloc] initWithFrame:
+            CGRectMake(23 * k, tops[i] * k, 532 * k, 75 * k)] autorelease];
+        field.backgroundColor = [UIColor whiteColor];
+        field.textColor = [UIColor blackColor];
+        field.font = [UIFont systemFontOfSize:17];
+        field.placeholder = names[i];
+        field.leftView = [[[UIView alloc] initWithFrame:CGRectMake(0, 0, 10, 10)] autorelease];
+        field.leftViewMode = UITextFieldViewModeAlways;
+        field.secureTextEntry = (i == 1 || i == 2);
+        field.autocorrectionType = UITextAutocorrectionTypeNo;
+        field.autocapitalizationType = UITextAutocapitalizationTypeNone;
+        field.keyboardType = (i == 3) ? UIKeyboardTypeEmailAddress : UIKeyboardTypeDefault;
+        field.returnKeyType = (i == 3) ? UIReturnKeyDone : UIReturnKeyNext;
+        field.delegate = self;
+        [field addTarget:self action:@selector(checkForm) forControlEvents:UIControlEventEditingChanged];
+        [card addSubview:field];
+        fields[i] = field;
+    }
+
+    genderMark = [[[UIView alloc] initWithFrame:CGRectZero] autorelease];
+    genderMark.backgroundColor = [UIColor colorWithRed:0.1 green:0.64 blue:1.0 alpha:0.3];
+    genderMark.userInteractionEnabled = NO;
+    [card addSubview:genderMark];
+    [self addButton:CGRectMake(202, 605, 178, 80) scale:k action:@selector(pickMale) to:card];
+    [self addButton:CGRectMake(381, 605, 179, 80) scale:k action:@selector(pickFemale) to:card];
+
+    [self addButton:CGRectMake(295, 854, 191, 82) scale:k action:@selector(signUp) to:card];
+    signupFade = [[[UIView alloc] initWithFrame:CGRectMake(295 * k, 854 * k, 191 * k, 82 * k)] autorelease];
+    signupFade.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.6];
+    signupFade.userInteractionEnabled = NO;
+    [card addSubview:signupFade];
+
+    hint = [[[UILabel alloc] initWithFrame:
+        CGRectMake(12, 34 + card.bounds.size.height, card.bounds.size.width, 30)] autorelease];
+    hint.textAlignment = NSTextAlignmentCenter;
+    hint.font = [UIFont boldSystemFontOfSize:13];
+    hint.textColor = [UIColor blackColor];
+    hint.adjustsFontSizeToFitWidth = YES;
+    [sheet addSubview:hint];
+    [self checkForm];
+}
+- (NSString *)typedName {
+    return [fields[0].text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+}
+- (BOOL)formReady {
+    return [self typedName].length > 0 && fields[1].text.length > 0 &&
+        [fields[1].text isEqualToString:fields[2].text] && gender != 0;
+}
+- (void)checkForm {
+    signupFade.hidden = [self formReady];
+    BOOL mismatch = fields[2].text.length > 0 && ![fields[1].text isEqualToString:fields[2].text];
+    hint.text = mismatch ? @"Passwords don't match" : @"Fan app: don't use a real password";
+}
+- (void)pickGender:(int)choice {
+    gender = choice;
+    CGFloat k = genderMark.superview.bounds.size.width / 574;
+    genderMark.frame = CGRectMake((choice == 1 ? 202 : 381) * k, 605 * k, 178 * k, 80 * k);
+    [self hideKeyboard];
+    [self checkForm];
+}
+- (void)pickMale { [self pickGender:1]; }
+- (void)pickFemale { [self pickGender:2]; }
+- (void)hideKeyboard { [self.view endEditing:YES]; }
+- (BOOL)textFieldShouldReturn:(UITextField *)field {
+    for (int i = 0; i < 3; i++) {
+        if (field == fields[i]) { [fields[i + 1] becomeFirstResponder]; return YES; }
+    }
+    [field resignFirstResponder];
+    return YES;
+}
+- (void)signUp {
+    if (![self formReady]) return;
+    [greetName release];
+    greetName = [[self typedName] copy];
+    [self hideKeyboard];
+    [sheet removeFromSuperview];
+    sheet = nil;
+    [self playNow];
 }
 - (void)closeSheet {
+    [self.view endEditing:YES];
     UIView *closing = sheet;
     sheet = nil;
     CGRect below = CGRectOffset(closing.frame, 0, closing.frame.size.height);
@@ -114,6 +205,17 @@
     UIImageView *home = [[UIImageView alloc] initWithFrame:self.view.bounds];
     home.image = [UIImage imageNamed:@"home.png"];
     home.userInteractionEnabled = YES; /* blocks the menu buttons underneath */
+    if (greetName) {
+        UILabel *hello = [[UILabel alloc] initWithFrame:
+            CGRectMake(16, self.view.bounds.size.height * 0.13, self.view.bounds.size.width - 32, 40)];
+        hello.text = [NSString stringWithFormat:@"Hello, %@!", greetName];
+        hello.font = [UIFont boldSystemFontOfSize:28];
+        hello.textColor = [UIColor blackColor];
+        hello.textAlignment = NSTextAlignmentCenter;
+        hello.adjustsFontSizeToFitWidth = YES;
+        [home addSubview:hello];
+        [hello release];
+    }
     [self.view insertSubview:home belowSubview:videoView];
     [home release];
     [UIView animateWithDuration:0.3 animations:^{ videoView.alpha = 0.0; }
