@@ -28,7 +28,7 @@
         [button addTarget:self action:@selector(warn) forControlEvents:UIControlEventTouchUpInside];
         [menu addSubview:button];
     }
-    [UIView animateWithDuration:1.0 delay:3.0 options:UIViewAnimationOptionCurveEaseInOut
+    [UIView animateWithDuration:0.4 delay:3.0 options:UIViewAnimationOptionCurveEaseInOut
         animations:^{ menu.alpha = 1.0; } completion:nil];
     [menu release];
 }
