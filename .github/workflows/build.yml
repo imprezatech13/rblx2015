@@ -1,0 +1,35 @@
+name: Build IPA
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build app
+        run: |
+          APP=Payload/MyApp.app
+          mkdir -p $APP
+          xcrun -sdk iphoneos clang -arch arm64 -miphoneos-version-min=9.0 -fno-objc-arc \
+            -framework UIKit -framework Foundation main.m -o $APP/MyApp
+          cp Info.plist image.png image2.png Default*.png $APP/
+          sips -z 120 120 icon.png --out "$APP/AppIcon60x60@2x.png"
+          sips -z 180 180 icon.png --out "$APP/AppIcon60x60@3x.png"
+      - name: Sign for AppSync (iOS 9)
+        run: |
+          cat > ent.plist <<'END'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <plist version="1.0"><dict>
+            <key>application-identifier</key><string>com.example.myapp</string>
+            <key>get-task-allow</key><true/>
+          </dict></plist>
+          END
+          codesign --force --sign - --digest-algorithm=sha1,sha256 --entitlements ent.plist Payload/MyApp.app
+          codesign -dvvv Payload/MyApp.app
+      - name: Package IPA
+        run: zip -r MyApp.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MyApp-ipa
+          path: MyApp.ipa
