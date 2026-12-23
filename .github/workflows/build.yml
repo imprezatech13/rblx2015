@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       - name: Build app
@@ -12,10 +12,10 @@ jobs:
           APP=Payload/MyApp.app
           mkdir -p $APP
           xcrun -sdk iphoneos clang -arch arm64 -miphoneos-version-min=9.0 -fno-objc-arc \
-            -framework UIKit -framework Foundation main.m -o $APP/MyApp
-          cp Info.plist image.png image2.png Default*.png $APP/
-          sips -z 120 120 icon.png --out "$APP/AppIcon60x60@2x.png"
-          sips -z 180 180 icon.png --out "$APP/AppIcon60x60@3x.png"
+            -framework UIKit -framework Foundation -framework AVFoundation main.m -o $APP/MyApp
+          cp Info.plist image.png image2.png home.png video.mp4 Default*.png $APP/
+          sips -s format png -z 120 120 icon.png --out "$APP/AppIcon60x60@2x.png"
+          sips -s format png -z 180 180 icon.png --out "$APP/AppIcon60x60@3x.png"
       - name: Sign for AppSync (iOS 9)
         run: |
           cat > ent.plist <<'END'
