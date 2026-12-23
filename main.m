@@ -1,5 +1,19 @@
 #import <UIKit/UIKit.h>
 #import <AVFoundation/AVFoundation.h>
+#import <CommonCrypto/CommonKeyDerivation.h>
+
+/* Accounts stay on this phone. Only a salted hash of each password is stored. */
+static NSData *HashPassword(NSString *password, NSString *salt) {
+    uint8_t out[32];
+    const char *pw = [password UTF8String], *st = [salt UTF8String];
+    CCKeyDerivationPBKDF(kCCPBKDF2, pw, strlen(pw), (const uint8_t *)st, strlen(st),
+                         kCCPRFHmacAlgSHA256, 10000, out, sizeof(out));
+    return [NSData dataWithBytes:out length:sizeof(out)];
+}
+static NSDictionary *SavedAccounts(void) {
+    NSDictionary *saved = [[NSUserDefaults standardUserDefaults] dictionaryForKey:@"accounts"];
+    return saved ? saved : [NSDictionary dictionary];
+}
 
 @interface ViewController : UIViewController <UITextFieldDelegate> {
     AVPlayer *player;
@@ -8,8 +22,11 @@
     UITextField *fields[4]; /* username, password, confirm, email */
     UIView *genderMark, *signupFade;
     UILabel *hint;
-    NSString *greetName; /* the only thing kept, and only until the app closes */
+    NSString *greetName;
     int gender;
+    UITextField *loginName, *loginPass;
+    UIView *loginFade;
+    UILabel *loginHint;
 }
 @end
 
@@ -67,15 +84,80 @@
     [UIView animateWithDuration:0.3 animations:^{ card.frame = CGRectMake(12, 32, w, h); }];
     return card;
 }
+- (UITextField *)loginField:(NSString *)name top:(CGFloat)top scale:(CGFloat)k card:(UIView *)card {
+    UITextField *field = [[[UITextField alloc] initWithFrame:
+        CGRectMake(19 * k, top * k, 534 * k, 76 * k)] autorelease];
+    field.backgroundColor = [UIColor whiteColor];
+    field.textColor = [UIColor blackColor];
+    field.font = [UIFont systemFontOfSize:17];
+    field.placeholder = name;
+    field.leftView = [[[UIView alloc] initWithFrame:CGRectMake(0, 0, 10, 10)] autorelease];
+    field.leftViewMode = UITextFieldViewModeAlways;
+    field.autocorrectionType = UITextAutocorrectionTypeNo;
+    field.autocapitalizationType = UITextAutocapitalizationTypeNone;
+    field.returnKeyType = UIReturnKeyNext;
+    field.delegate = self;
+    [field addTarget:self action:@selector(checkLogin) forControlEvents:UIControlEventEditingChanged];
+    [card addSubview:field];
+    return field;
+}
+- (NSString *)loginKey {
+    return [[loginName.text stringByTrimmingCharactersInSet:
+        [NSCharacterSet whitespaceCharacterSet]] lowercaseString];
+}
+- (void)checkLogin {
+    loginFade.hidden = [self loginKey].length > 0 && loginPass.text.length > 0;
+    loginHint.text = @"Fan app: don't use a real password";
+}
+- (void)logIn {
+    if ([self loginKey].length == 0 || loginPass.text.length == 0) return;
+    NSDictionary *account = [SavedAccounts() objectForKey:[self loginKey]];
+    if (!account || ![[account objectForKey:@"hash"]
+            isEqualToData:HashPassword(loginPass.text, [account objectForKey:@"salt"])]) {
+        loginHint.text = @"Wrong username or password";
+        return;
+    }
+    [self enterAs:[account objectForKey:@"name"]];
+}
+- (void)enterAs:(NSString *)name {
+    [greetName release];
+    greetName = [name copy];
+    [self hideKeyboard];
+    [sheet removeFromSuperview];
+    sheet = nil;
+    [self playNow];
+}
 - (void)openLogin {
     UIImageView *card = [self openSheet:@"login.png"];
     CGFloat k = card.bounds.size.width / 572;
     [self addButton:CGRectMake(78, 380, 191, 82) scale:k action:@selector(closeSheet) to:card];
     [self addButton:CGRectMake(305, 490, 110, 45) scale:k action:@selector(openSignup) to:card];
+    [self addButton:CGRectMake(0, 0, 572, 614) scale:k action:@selector(hideKeyboard) to:card];
+    [card sendSubviewToBack:[card.subviews lastObject]];
+
+    loginName = [self loginField:@"Username" top:123 scale:k card:card];
+    loginPass = [self loginField:@"Password" top:245 scale:k card:card];
+    loginPass.secureTextEntry = YES;
+    loginPass.returnKeyType = UIReturnKeyGo;
+
+    [self addButton:CGRectMake(304, 380, 191, 82) scale:k action:@selector(logIn) to:card];
+    loginFade = [[[UIView alloc] initWithFrame:CGRectMake(304 * k, 380 * k, 191 * k, 82 * k)] autorelease];
+    loginFade.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.6];
+    loginFade.userInteractionEnabled = NO;
+    [card addSubview:loginFade];
+
+    loginHint = [[[UILabel alloc] initWithFrame:
+        CGRectMake(12, 34 + card.bounds.size.height, card.bounds.size.width, 30)] autorelease];
+    loginHint.textAlignment = NSTextAlignmentCenter;
+    loginHint.font = [UIFont boldSystemFontOfSize:13];
+    loginHint.textColor = [UIColor blackColor];
+    [sheet addSubview:loginHint];
+    [self checkLogin];
 }
 - (void)openSignup {
     UIImageView *card = [self openSheet:@"signup.png"];
     CGFloat k = card.bounds.size.width / 574;
+    loginName = loginPass = nil;
     gender = 0;
     /* tapping an empty part of the panel closes the keyboard */
     [self addButton:CGRectMake(0, 0, 574, 960) scale:k action:@selector(hideKeyboard) to:card];
@@ -148,6 +230,15 @@
 - (void)pickFemale { [self pickGender:2]; }
 - (void)hideKeyboard { [self.view endEditing:YES]; }
 - (BOOL)textFieldShouldReturn:(UITextField *)field {
+    if (field.returnKeyType == UIReturnKeyGo) {
+        [field resignFirstResponder];
+        [self logIn];
+        return YES;
+    }
+    if (field == loginName) {
+        [loginPass becomeFirstResponder];
+        return YES;
+    }
     for (int i = 0; i < 3; i++) {
         if (field == fields[i]) { [fields[i + 1] becomeFirstResponder]; return YES; }
     }
@@ -156,12 +247,19 @@
 }
 - (void)signUp {
     if (![self formReady]) return;
-    [greetName release];
-    greetName = [[self typedName] copy];
-    [self hideKeyboard];
-    [sheet removeFromSuperview];
-    sheet = nil;
-    [self playNow];
+    NSString *name = [self typedName];
+    NSString *key = [name lowercaseString];
+    if ([SavedAccounts() objectForKey:key]) {
+        hint.text = @"That username is taken";
+        return;
+    }
+    NSString *salt = [[NSUUID UUID] UUIDString];
+    NSMutableDictionary *all = [NSMutableDictionary dictionaryWithDictionary:SavedAccounts()];
+    [all setObject:[NSDictionary dictionaryWithObjectsAndKeys:name, @"name", salt, @"salt",
+        HashPassword(fields[1].text, salt), @"hash", nil] forKey:key];
+    [[NSUserDefaults standardUserDefaults] setObject:all forKey:@"accounts"];
+    [[NSUserDefaults standardUserDefaults] synchronize];
+    [self enterAs:name];
 }
 - (void)closeSheet {
     [self.view endEditing:YES];
