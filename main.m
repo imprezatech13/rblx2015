@@ -56,7 +56,7 @@ static NSDictionary *SavedAccounts(void) {
         [button addTarget:self action:actions[i] forControlEvents:UIControlEventTouchUpInside];
         [menu addSubview:button];
     }
-    [UIView animateWithDuration:0.3 delay:3.0 options:UIViewAnimationOptionCurveEaseInOut
+    [UIView animateWithDuration:0.5 delay:3.0 options:UIViewAnimationOptionCurveEaseInOut
         animations:^{ menu.alpha = 1.0; } completion:nil];
     [menu release];
 }
@@ -107,7 +107,7 @@ static NSDictionary *SavedAccounts(void) {
 }
 - (void)checkLogin {
     loginFade.hidden = [self loginKey].length > 0 && loginPass.text.length > 0;
-    loginHint.text = @"Fan app: don't use a real password";
+    loginHint.text = @"";
 }
 - (void)logIn {
     if ([self loginKey].length == 0 || loginPass.text.length == 0) return;
@@ -217,7 +217,7 @@ static NSDictionary *SavedAccounts(void) {
 - (void)checkForm {
     signupFade.hidden = [self formReady];
     BOOL mismatch = fields[2].text.length > 0 && ![fields[1].text isEqualToString:fields[2].text];
-    hint.text = mismatch ? @"Passwords don't match" : @"Fan app: don't use a real password";
+    hint.text = mismatch ? @"Passwords don't match" : @"";
 }
 - (void)pickGender:(int)choice {
     gender = choice;
