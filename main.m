@@ -24,6 +24,8 @@ static NSDictionary *SavedAccounts(void) {
     UILabel *hint;
     NSString *greetName;
     int gender;
+    UIImageView *homeView;
+    UILabel *helloLabel;
     UITextField *loginName, *loginPass;
     UIView *loginFade;
     UILabel *loginHint;
@@ -298,6 +300,11 @@ static NSDictionary *SavedAccounts(void) {
 - (void)resume {
     [player play];
 }
+- (void)showTab:(UIButton *)tab {
+    NSString *pages[3] = { @"home.png", @"games.png", @"avatar.png" };
+    homeView.image = [UIImage imageNamed:pages[tab.tag]];
+    helloLabel.hidden = (tab.tag != 0);
+}
 - (void)videoDone {
     [[NSNotificationCenter defaultCenter] removeObserver:self];
     UIImageView *home = [[UIImageView alloc] initWithFrame:self.view.bounds];
@@ -312,7 +319,18 @@ static NSDictionary *SavedAccounts(void) {
         hello.textAlignment = NSTextAlignmentCenter;
         hello.adjustsFontSizeToFitWidth = YES;
         [home addSubview:hello];
+        helloLabel = hello;
         [hello release];
+    }
+    /* invisible buttons over the Home, Games and Avatar tabs */
+    homeView = home;
+    CGFloat tabW = self.view.bounds.size.width / 5, tabH = self.view.bounds.size.height * 0.11;
+    for (int i = 0; i < 3; i++) {
+        UIButton *tab = [UIButton buttonWithType:UIButtonTypeCustom];
+        tab.frame = CGRectMake(tabW * i, self.view.bounds.size.height - tabH, tabW, tabH);
+        tab.tag = i;
+        [tab addTarget:self action:@selector(showTab:) forControlEvents:UIControlEventTouchUpInside];
+        [home addSubview:tab];
     }
     [self.view insertSubview:home belowSubview:videoView];
     [home release];
