@@ -61,7 +61,7 @@ static NSDictionary *SavedAccounts(void) {
         [button addTarget:self action:actions[i] forControlEvents:UIControlEventTouchUpInside];
         [menu addSubview:button];
     }
-    [UIView animateWithDuration:0.5 delay:3.0 options:UIViewAnimationOptionCurveEaseInOut
+    [UIView animateWithDuration:0.3 delay:3.0 options:UIViewAnimationOptionCurveEaseInOut
         animations:^{ menu.alpha = 1.0; } completion:nil];
     [menu release];
 }
