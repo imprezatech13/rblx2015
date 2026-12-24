@@ -34,6 +34,10 @@ static UIImage *Tile(void) {
     UIView *knob, *bag;
     UITouch *joyTouch, *camTouch;
     BOOL loading;
+    UITouch *jumpTouch;
+    float vx, vz, heading, camY, blend;
+    CFTimeInterval last;
+    SCNMatrix4 from[6]; /* the pose being blended away from */
     CGPoint joy, lastDrag;
     float yaw, pitch, height, speedUp;
 }
@@ -101,6 +105,7 @@ static UIImage *Tile(void) {
     self.transform = CGAffineTransformMakeRotation(M_PI_2);
     self.multipleTouchEnabled = YES;
     pitch = 0.3;
+    anim = -1;
 
     SCNView *view = [[[SCNView alloc] initWithFrame:self.bounds options:nil] autorelease];
     view.userInteractionEnabled = NO;
@@ -121,11 +126,10 @@ static UIImage *Tile(void) {
     stick = [self image:@"stick.png" frame:CGRectMake(30, h - 140, 110, 110)];
     jumpImage = [self image:@"jump.png" frame:CGRectMake(w - 125, h - 130, 90, 90)];
 
-    knob = [[[UIView alloc] initWithFrame:CGRectMake(0, 0, 50, 50)] autorelease];
-    knob.backgroundColor = [UIColor colorWithWhite:0.75 alpha:0.85];
-    knob.layer.cornerRadius = 25;
+    jumpImage.highlightedImage = [UIImage imageNamed:@"ic-jumpdown.png"];
+    knob = [self image:@"ic-knob.png" frame:CGRectMake(0, 0, 56, 56)];
     knob.center = stick.center;
-    [self addSubview:knob];
+    stick.alpha = knob.alpha = jumpImage.alpha = 0.8;
 
     UILabel *empty = [[[UILabel alloc] initWithFrame:CGRectMake((w - 300) / 2, (h - 160) / 2, 300, 160)] autorelease];
     empty.text = @"Your backpack is empty";
@@ -166,30 +170,55 @@ static UIImage *Tile(void) {
 }
 
 - (void)tick {
-    float dt = 1.0f / 60.0f;
+    /* real time between frames, so a slow frame does not cause a jolt */
+    float dt = last ? MIN(link.timestamp - last, 0.05) : 1.0f / 60.0f;
+    last = link.timestamp;
     float forward = -joy.y, side = joy.x;
-    float mx = -sinf(yaw) * forward + cosf(yaw) * side;
-    float mz = -cosf(yaw) * forward - sinf(yaw) * side;
-    BOOL moving = fabsf(mx) + fabsf(mz) > 0.05f;
+    float ease = 1 - expf(-10 * dt); /* speed up and slow down gently */
+    vx += ((-sinf(yaw) * forward + cosf(yaw) * side) * 12 - vx) * ease;
+    vz += ((-cosf(yaw) * forward - sinf(yaw) * side) * 12 - vz) * ease;
+    float speed = sqrtf(vx * vx + vz * vz);
+    BOOL moving = speed > 1.0f;
 
-    SCNVector3 p = player.position;
-    p.x = MAX(-254.0f, MIN(254.0f, p.x + mx * 16 * dt));
-    p.z = MAX(-254.0f, MIN(254.0f, p.z + mz * 16 * dt));
-    speedUp -= 196.2f * dt;
+    if (jumpTouch && height <= 0 && !loading) speedUp = 36;
+    speedUp -= 100 * dt;
     height += speedUp * dt;
     if (height <= 0) { height = 0; speedUp = 0; }
+    SCNVector3 p = player.position;
+    p.x = MAX(-254.0f, MIN(254.0f, p.x + vx * dt));
+    p.z = MAX(-254.0f, MIN(254.0f, p.z + vz * dt));
     p.y = height;
     player.position = p;
-    if (moving) player.eulerAngles = SCNVector3Make(0, atan2f(-mx, -mz), 0);
+    if (moving) { /* turn the short way round */
+        float turn = atan2f(-vx, -vz) - heading;
+        turn = atan2f(sinf(turn), cosf(turn));
+        heading += turn * (1 - expf(-14 * dt));
+    }
+    player.eulerAngles = SCNVector3Make(0, heading, 0);
 
-    /* Idle, Run, Jump and Fall come from the model's own animations (30 frames a second) */
-    BOOL air = height > 0;
-    int next = air ? (speedUp > 0 ? 2 : 3) : (moving ? 1 : 0);
-    if (next != anim) { anim = next; animTime = 0; }
-    animTime += dt;
-    PoseCharacter([player.childNodes objectAtIndex:0], anim, animTime);
+    SCNNode *body = [player.childNodes objectAtIndex:0];
+    int next = height > 0 ? (speedUp > -8 ? 2 : 3) : (moving ? 1 : 0);
+    if (next != anim) {
+        for (int i = 0; i < 6; i++) from[i] = [(SCNNode *)[body.childNodes objectAtIndex:i] transform];
+        blend = anim < 0 ? 1 : 0;
+        anim = next;
+        animTime = 0;
+    }
+    animTime += anim == 1 ? dt * MAX(0.45f, speed / 14) : dt;
+    PoseCharacter(body, anim, animTime);
+    blend = MIN(1.0f, blend + dt / 0.18f);
+    if (blend < 1) {
+        for (int i = 0; i < 6; i++) {
+            SCNNode *part = [body.childNodes objectAtIndex:i];
+            SCNMatrix4 m = part.transform;
+            float *to = (float *)&m, *was = (float *)&from[i];
+            for (int n = 0; n < 16; n++) to[n] = was[n] + (to[n] - was[n]) * blend;
+            part.transform = m;
+        }
+    }
 
-    camYaw.position = SCNVector3Make(p.x, p.y + 4, p.z);
+    camY += (p.y * 0.6f - camY) * (1 - expf(-8 * dt)); /* the camera drifts after a jump */
+    camYaw.position = SCNVector3Make(p.x, camY + 4, p.z);
     camYaw.eulerAngles = SCNVector3Make(0, yaw, 0);
     camPitch.eulerAngles = SCNVector3Make(-pitch, 0, 0);
 }
@@ -198,7 +227,10 @@ static UIImage *Tile(void) {
     float dx = at.x - stick.center.x, dy = at.y - stick.center.y;
     float length = sqrtf(dx * dx + dy * dy);
     if (length > 45) { dx *= 45 / length; dy *= 45 / length; }
-    joy = CGPointMake(dx / 45, dy / 45);
+    /* small dead zone, then speed grows with how far you push */
+    float push = MIN(length, 45) / 45;
+    float amount = length > 6 ? (push - 0.13f) / 0.87f / push : 0;
+    joy = CGPointMake(dx / 45 * MAX(0, amount), dy / 45 * MAX(0, amount));
     knob.center = CGPointMake(stick.center.x + dx, stick.center.y + dy);
 }
 
@@ -215,7 +247,8 @@ static UIImage *Tile(void) {
         if (CGRectContainsPoint(CGRectMake(55, 0, 55, 50), at)) {
             bag.hidden = !bag.hidden;
         } else if (CGRectContainsPoint(CGRectInset(jumpImage.frame, -10, -10), at)) {
-            if (height <= 0) speedUp = 50;
+            jumpTouch = touch;
+            jumpImage.highlighted = YES;
         } else if (!joyTouch && CGRectContainsPoint(CGRectInset(stick.frame, -30, -30), at)) {
             joyTouch = touch;
             [self moveStick:at];
@@ -247,6 +280,10 @@ static UIImage *Tile(void) {
             knob.center = stick.center;
         }
         if (touch == camTouch) camTouch = nil;
+        if (touch == jumpTouch) {
+            jumpTouch = nil;
+            jumpImage.highlighted = NO;
+        }
     }
 }
 
