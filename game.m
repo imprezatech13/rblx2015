@@ -16,22 +16,22 @@ static SCNGeometry *Part(int p) {
     int count = kVerts[p];
     SCNVector3 *pos = malloc(count * sizeof(SCNVector3));
     SCNVector3 *nor = malloc(count * sizeof(SCNVector3));
-    CGPoint *tex = malloc(count * sizeof(CGPoint));
     for (int i = 0; i < count; i++) {
         pos[i] = SCNVector3Make(kPos[p][i*3], kPos[p][i*3+1], kPos[p][i*3+2]);
         nor[i] = SCNVector3Make(kNor[p][i*3], kNor[p][i*3+1], kNor[p][i*3+2]);
-        tex[i] = CGPointMake(kTex[p][i*2], kTex[p][i*2+1]);
     }
     NSData *data = [NSData dataWithBytes:kIdx[p] length:kCount[p] * sizeof(unsigned short)];
     SCNGeometry *g = [SCNGeometry geometryWithSources:[NSArray arrayWithObjects:
             [SCNGeometrySource geometrySourceWithVertices:pos count:count],
             [SCNGeometrySource geometrySourceWithNormals:nor count:count],
-            [SCNGeometrySource geometrySourceWithTextureCoordinates:tex count:count], nil]
+            /* 32-bit floats: CGPoint is 64-bit, which iOS 9 SceneKit cannot draw */
+            [SCNGeometrySource geometrySourceWithData:[NSData dataWithBytes:kTex[p] length:count * 2 * sizeof(float)]
+                semantic:SCNGeometrySourceSemanticTexcoord vectorCount:count floatComponents:YES
+                componentsPerVector:2 bytesPerComponent:sizeof(float) dataOffset:0 dataStride:2 * sizeof(float)], nil]
         elements:[NSArray arrayWithObject:[SCNGeometryElement geometryElementWithData:data
             primitiveType:SCNGeometryPrimitiveTypeTriangles primitiveCount:kCount[p] / 3 bytesPerIndex:2]]];
     free(pos);
     free(nor);
-    free(tex);
     return Colored(g, [UIImage imageNamed:@"skin.png"]);
 }
 
