@@ -63,7 +63,7 @@ static NSDictionary *SavedAccounts(void) {
         [button addTarget:self action:actions[i] forControlEvents:UIControlEventTouchUpInside];
         [menu addSubview:button];
     }
-    [UIView animateWithDuration:0.5 delay:3.0 options:UIViewAnimationOptionCurveEaseInOut
+    [UIView animateWithDuration:0.2 delay:3.0 options:UIViewAnimationOptionCurveEaseInOut
         animations:^{ menu.alpha = 1.0; } completion:nil];
     [menu release];
 }
@@ -332,6 +332,11 @@ static NSDictionary *SavedAccounts(void) {
 }
 - (void)startGame {
     if (game) return;
+    self.view.userInteractionEnabled = NO; /* no second taps while waiting */
+    [self performSelector:@selector(openGame) withObject:nil afterDelay:1.5];
+}
+- (void)openGame {
+    self.view.userInteractionEnabled = YES;
     game = [[GameView alloc] initInView:self.view target:self exit:@selector(exitGame)];
     [self setNeedsStatusBarAppearanceUpdate];
 }
