@@ -3,8 +3,6 @@
 #import "game.h"
 #import "meshes.h"
 
-#define GREY [UIColor colorWithRed:163/255.0 green:162/255.0 blue:165/255.0 alpha:1.0]
-
 static SCNGeometry *Colored(SCNGeometry *g, id contents) {
     SCNMaterial *m = [SCNMaterial material];
     m.diffuse.contents = contents;
@@ -13,35 +11,28 @@ static SCNGeometry *Colored(SCNGeometry *g, id contents) {
     return g;
 }
 
-static SCNGeometry *Mesh(const float *v, const unsigned short *idx, int count) {
-    SCNVector3 pos[42], nor[42];
-    for (int i = 0; i < 42; i++) {
-        pos[i] = SCNVector3Make(v[i*6], v[i*6+1], v[i*6+2]);
-        nor[i] = SCNVector3Make(v[i*6+3], v[i*6+4], v[i*6+5]);
+/* One body part of character.glb. */
+static SCNGeometry *Part(int p) {
+    int count = kVerts[p];
+    SCNVector3 *pos = malloc(count * sizeof(SCNVector3));
+    SCNVector3 *nor = malloc(count * sizeof(SCNVector3));
+    CGPoint *tex = malloc(count * sizeof(CGPoint));
+    for (int i = 0; i < count; i++) {
+        pos[i] = SCNVector3Make(kPos[p][i*3], kPos[p][i*3+1], kPos[p][i*3+2]);
+        nor[i] = SCNVector3Make(kNor[p][i*3], kNor[p][i*3+1], kNor[p][i*3+2]);
+        tex[i] = CGPointMake(kTex[p][i*2], kTex[p][i*2+1]);
     }
-    NSData *data = [NSData dataWithBytes:idx length:count * sizeof(unsigned short)];
+    NSData *data = [NSData dataWithBytes:kIdx[p] length:kCount[p] * sizeof(unsigned short)];
     SCNGeometry *g = [SCNGeometry geometryWithSources:[NSArray arrayWithObjects:
-            [SCNGeometrySource geometrySourceWithVertices:pos count:42],
-            [SCNGeometrySource geometrySourceWithNormals:nor count:42], nil]
+            [SCNGeometrySource geometrySourceWithVertices:pos count:count],
+            [SCNGeometrySource geometrySourceWithNormals:nor count:count],
+            [SCNGeometrySource geometrySourceWithTextureCoordinates:tex count:count], nil]
         elements:[NSArray arrayWithObject:[SCNGeometryElement geometryElementWithData:data
-            primitiveType:SCNGeometryPrimitiveTypeTriangles primitiveCount:count / 3 bytesPerIndex:2]]];
-    return Colored(g, GREY);
-}
-#define MESH(n) Mesh(n##_v, n##_i, sizeof(n##_i) / sizeof(n##_i[0]))
-
-/* A simple drawn face. */
-static UIImage *Face(void) {
-    UIGraphicsBeginImageContextWithOptions(CGSizeMake(128, 128), NO, 1);
-    [[UIColor blackColor] set];
-    [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(38, 36, 12, 24)] fill];
-    [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(78, 36, 12, 24)] fill];
-    UIBezierPath *mouth = [UIBezierPath bezierPathWithArcCenter:CGPointMake(64, 66) radius:30
-        startAngle:0.5 endAngle:M_PI - 0.5 clockwise:YES];
-    mouth.lineWidth = 6;
-    [mouth stroke];
-    UIImage *image = UIGraphicsGetImageFromCurrentImageContext();
-    UIGraphicsEndImageContext();
-    return image;
+            primitiveType:SCNGeometryPrimitiveTypeTriangles primitiveCount:kCount[p] / 3 bytesPerIndex:2]]];
+    free(pos);
+    free(nor);
+    free(tex);
+    return Colored(g, [UIImage imageNamed:@"skin.png"]);
 }
 
 /* One baseplate square with a darker edge, so movement is easy to see. */
@@ -60,23 +51,14 @@ static UIImage *Tile(void) {
     id target;
     SEL exitAction;
     CADisplayLink *link;
-    SCNNode *player, *camYaw, *camPitch, *leftArm, *rightArm, *leftLeg, *rightLeg;
+    SCNNode *player, *camYaw, *camPitch, *parts[6];
+    int anim;
+    float animTime;
     UIImageView *stick, *jumpImage;
     UIView *knob, *bag;
     UITouch *joyTouch, *camTouch;
     CGPoint joy, lastDrag;
-    float yaw, pitch, height, speedUp, walk;
-}
-
-/* A limb hangs from a pivot so that it can swing from the shoulder or hip. */
-- (SCNNode *)limb:(SCNGeometry *)g at:(SCNVector3)pivot drop:(float)drop {
-    SCNNode *joint = [SCNNode node];
-    joint.position = pivot;
-    SCNNode *part = [SCNNode nodeWithGeometry:g];
-    part.position = SCNVector3Make(0, -drop, 0);
-    [joint addChildNode:part];
-    [player addChildNode:joint];
-    return joint;
+    float yaw, pitch, height, speedUp;
 }
 
 - (SCNScene *)buildScene {
@@ -94,24 +76,10 @@ static UIImage *Tile(void) {
 
     player = [SCNNode node];
     [scene.rootNode addChildNode:player];
-    SCNNode *torso = [SCNNode nodeWithGeometry:MESH(torso)];
-    torso.position = SCNVector3Make(0, 3, 0);
-    [player addChildNode:torso];
-
-    SCNNode *head = [SCNNode nodeWithGeometry:Colored(
-        [SCNBox boxWithWidth:1.25 height:1.2 length:1.25 chamferRadius:0.4], GREY)];
-    head.position = SCNVector3Make(0, 4.6, 0);
-    [player addChildNode:head];
-    SCNNode *face = [SCNNode nodeWithGeometry:Colored([SCNPlane planeWithWidth:1.0 height:1.0], Face())];
-    face.position = SCNVector3Make(0, 0, -0.64);
-    face.eulerAngles = SCNVector3Make(0, M_PI, 0);
-    [head addChildNode:face];
-
-    /* The character faces -Z, so its right side is +X. */
-    rightArm = [self limb:MESH(rightarm) at:SCNVector3Make(1.5, 3.5, 0) drop:0.5];
-    leftArm = [self limb:MESH(leftarm) at:SCNVector3Make(-1.5, 3.5, 0) drop:0.5];
-    rightLeg = [self limb:MESH(rightleg) at:SCNVector3Make(0.5, 2, 0) drop:1];
-    leftLeg = [self limb:MESH(leftleg) at:SCNVector3Make(-0.5, 2, 0) drop:1];
+    for (int i = 0; i < 6; i++) {
+        parts[i] = [SCNNode nodeWithGeometry:Part(i)];
+        [player addChildNode:parts[i]];
+    }
 
     camYaw = [SCNNode node];
     camPitch = [SCNNode node];
@@ -220,13 +188,20 @@ static UIImage *Tile(void) {
     player.position = p;
     if (moving) player.eulerAngles = SCNVector3Make(0, atan2f(-mx, -mz), 0);
 
-    walk = moving ? walk + dt * 10 : 0;
-    float swing = sinf(walk) * 0.9f;
+    /* Idle, Run, Jump and Fall come from the model's own animations (30 frames a second) */
     BOOL air = height > 0;
-    rightArm.eulerAngles = SCNVector3Make(air ? M_PI : swing, 0, 0);
-    leftArm.eulerAngles = SCNVector3Make(air ? M_PI : -swing, 0, 0);
-    rightLeg.eulerAngles = SCNVector3Make(air ? 0 : -swing, 0, 0);
-    leftLeg.eulerAngles = SCNVector3Make(air ? 0 : swing, 0, 0);
+    int next = air ? (speedUp > 0 ? 2 : 3) : (moving ? 1 : 0);
+    if (next != anim) { anim = next; animTime = 0; }
+    const float *frames[4] = { kIdle, kRun, kJump, kFall };
+    const int lengths[4] = { kIdleFrames, kRunFrames, kJumpFrames, kFallFrames };
+    int frame = (int)(animTime * 30);
+    frame = (anim == 2) ? MIN(frame, lengths[anim] - 1) : frame % (lengths[anim] - 1);
+    animTime += dt;
+    for (int i = 0; i < 6; i++) {
+        SCNMatrix4 m;
+        memcpy(&m, frames[anim] + (frame * 6 + i) * 16, sizeof(m));
+        parts[i].transform = m;
+    }
 
     camYaw.position = SCNVector3Make(p.x, p.y + 4, p.z);
     camYaw.eulerAngles = SCNVector3Make(0, yaw, 0);
