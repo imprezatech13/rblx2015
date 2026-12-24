@@ -33,6 +33,7 @@ static UIImage *Tile(void) {
     UIImageView *stick, *jumpImage;
     UIView *knob, *bag;
     UITouch *joyTouch, *camTouch;
+    BOOL loading;
     CGPoint joy, lastDrag;
     float yaw, pitch, height, speedUp;
 }
@@ -135,6 +136,21 @@ static UIImage *Tile(void) {
     [self addSubview:empty];
     bag = empty;
 
+    /* loading screen: the ring spins for 3 seconds, then everything fades into the game */
+    loading = YES;
+    UIImageView *cover = [self image:@"ic-loading.png" frame:self.bounds];
+    cover.contentMode = UIViewContentModeScaleToFill;
+    UIImageView *ring = [[[UIImageView alloc] initWithImage:[UIImage imageNamed:@"ic-spinner.png"]] autorelease];
+    ring.frame = CGRectMake(w * 1126 / 1334, h * 589 / 750, 62, 62);
+    [cover addSubview:ring];
+    CABasicAnimation *spin = [CABasicAnimation animationWithKeyPath:@"transform.rotation.z"];
+    spin.toValue = [NSNumber numberWithDouble:2 * M_PI];
+    spin.duration = 1.0;
+    spin.repeatCount = HUGE_VALF;
+    [ring.layer addAnimation:spin forKey:@"spin"];
+    [UIView animateWithDuration:0.5 delay:3.0 options:0 animations:^{ cover.alpha = 0; }
+        completion:^(BOOL done) { [cover removeFromSuperview]; loading = NO; }];
+
     [parent addSubview:self];
     link = [CADisplayLink displayLinkWithTarget:self selector:@selector(tick)];
     [link addToRunLoop:[NSRunLoop mainRunLoop] forMode:NSRunLoopCommonModes];
@@ -186,6 +202,7 @@ static UIImage *Tile(void) {
 }
 
 - (void)touchesBegan:(NSSet *)touches withEvent:(UIEvent *)event {
+    if (loading) return;
     for (UITouch *touch in touches) {
         CGPoint at = [touch locationInView:self];
         if (CGRectContainsPoint(CGRectMake(0, 0, 55, 50), at)) {
