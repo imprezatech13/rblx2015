@@ -12,8 +12,8 @@ jobs:
           APP=Payload/MyApp.app
           mkdir -p $APP
           xcrun -sdk iphoneos clang -arch arm64 -miphoneos-version-min=9.0 -fno-objc-arc \
-            -framework UIKit -framework Foundation -framework AVFoundation -framework CoreGraphics -framework SceneKit -framework QuartzCore main.m game.m -o $APP/MyApp
-          cp Info.plist image.png image2.png home.png games.png avatar.png video.mp4 login.png signup.png gamebox.png backpack.png jump.png stick.png skin.png Default*.png $APP/
+            -framework UIKit -framework Foundation -framework AVFoundation -framework CoreGraphics -framework SceneKit -framework QuartzCore main.m game.m character.m avatar.m -o $APP/MyApp
+          cp Info.plist image.png image2.png home.png games.png avatar.png video.mp4 login.png signup.png gamebox.png backpack.png jump.png stick.png skin.png room.jpg ic-*.png Default*.png $APP/
           sips -s format png -z 120 120 icon.png --out "$APP/AppIcon60x60@2x.png"
           sips -s format png -z 180 180 icon.png --out "$APP/AppIcon60x60@3x.png"
       - name: Sign for AppSync (iOS 9)
