@@ -34,7 +34,9 @@ static UIImage *Tile(void) {
     UIView *knob, *bag;
     UITouch *joyTouch, *camTouch;
     BOOL loading;
-    UITouch *jumpTouch;
+    UITouch *jumpTouch, *pinchTouch;
+    float zoom;
+    CGFloat pinch; /* gap between the two zooming fingers */
     float vx, vz, heading, camY, blend;
     CFTimeInterval last;
     SCNMatrix4 from[6]; /* the pose being blended away from */
@@ -106,6 +108,7 @@ static UIImage *Tile(void) {
     self.multipleTouchEnabled = YES;
     pitch = 0.3;
     anim = -1;
+    zoom = 16;
 
     SCNView *view = [[[SCNView alloc] initWithFrame:self.bounds options:nil] autorelease];
     view.userInteractionEnabled = NO;
@@ -180,8 +183,8 @@ static UIImage *Tile(void) {
     float speed = sqrtf(vx * vx + vz * vz);
     BOOL moving = speed > 1.0f;
 
-    if (jumpTouch && height <= 0 && !loading) speedUp = 36;
-    speedUp -= 100 * dt;
+    if (jumpTouch && height <= 0 && !loading) speedUp = 44;
+    speedUp -= 150 * dt;
     height += speedUp * dt;
     if (height <= 0) { height = 0; speedUp = 0; }
     SCNVector3 p = player.position;
@@ -206,7 +209,7 @@ static UIImage *Tile(void) {
     }
     animTime += anim == 1 ? dt * MAX(0.45f, speed / 14) : dt;
     PoseCharacter(body, anim, animTime);
-    blend = MIN(1.0f, blend + dt / 0.18f);
+    blend = MIN(1.0f, blend + dt / 0.1f);
     if (blend < 1) {
         for (int i = 0; i < 6; i++) {
             SCNNode *part = [body.childNodes objectAtIndex:i];
@@ -217,10 +220,11 @@ static UIImage *Tile(void) {
         }
     }
 
-    camY += (p.y * 0.6f - camY) * (1 - expf(-8 * dt)); /* the camera drifts after a jump */
+    camY += (p.y - camY) * (1 - expf(-25 * dt)); /* stiff, with just enough give to hide jolts */
     camYaw.position = SCNVector3Make(p.x, camY + 4, p.z);
     camYaw.eulerAngles = SCNVector3Make(0, yaw, 0);
     camPitch.eulerAngles = SCNVector3Make(-pitch, 0, 0);
+    [(SCNNode *)[camPitch.childNodes objectAtIndex:0] setPosition:SCNVector3Make(0, 0, zoom)];
 }
 
 - (void)moveStick:(CGPoint)at {
@@ -255,6 +259,10 @@ static UIImage *Tile(void) {
         } else if (!camTouch) {
             camTouch = touch;
             lastDrag = at;
+        } else if (!pinchTouch) {
+            pinchTouch = touch;
+            CGPoint other = [camTouch locationInView:self];
+            pinch = hypot(at.x - other.x, at.y - other.y);
         }
     }
 }
@@ -264,6 +272,12 @@ static UIImage *Tile(void) {
         CGPoint at = [touch locationInView:self];
         if (touch == joyTouch) {
             [self moveStick:at];
+        } else if (pinchTouch && (touch == camTouch || touch == pinchTouch)) {
+            CGPoint a = [camTouch locationInView:self], b = [pinchTouch locationInView:self];
+            CGFloat gap = hypot(a.x - b.x, a.y - b.y);
+            /* spreading the fingers zooms in, pinching them zooms out */
+            if (gap > 10 && pinch > 10) zoom = MAX(6.0f, MIN(45.0f, zoom * (float)(pinch / gap)));
+            pinch = gap;
         } else if (touch == camTouch) {
             yaw -= (at.x - lastDrag.x) * 0.008f;
             pitch = MAX(0.0f, MIN(1.3f, pitch + (float)(at.y - lastDrag.y) * 0.006f));
@@ -279,7 +293,15 @@ static UIImage *Tile(void) {
             joy = CGPointZero;
             knob.center = stick.center;
         }
-        if (touch == camTouch) camTouch = nil;
+        if (touch == pinchTouch) {
+            pinchTouch = nil;
+            lastDrag = [camTouch locationInView:self];
+        }
+        if (touch == camTouch) { /* the finger still down takes over turning */
+            camTouch = pinchTouch;
+            pinchTouch = nil;
+            if (camTouch) lastDrag = [camTouch locationInView:self];
+        }
         if (touch == jumpTouch) {
             jumpTouch = nil;
             jumpImage.highlighted = NO;
