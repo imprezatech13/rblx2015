@@ -100,8 +100,12 @@ static const int kFirst[5] = {0, 0, 2, 4, 6}, kTabs[5] = {0, 2, 2, 2, 1};
 
     panel = [self box:CGRectMake(0, h, w, h - 344) color:Hex(0xF2F2F2) in:self];
     expand = [self button:CGRectMake(w - 44, h - 44, 36, 36) image:nil action:@selector(toggle) in:self];
-    [expand setTitle:@"\u2922" forState:UIControlStateNormal];
-    expand.titleLabel.font = [UIFont boldSystemFontOfSize:30];
+    [expand setImage:[[UIImage imageNamed:@"ic-expand.png"] imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate] forState:UIControlStateNormal];
+    expand.tintColor = [UIColor whiteColor];
+    expand.backgroundColor = [UIColor colorWithWhite:0 alpha:0.45];
+    expand.layer.cornerRadius = 18;
+    expand.imageEdgeInsets = UIEdgeInsetsMake(5, 5, 5, 5);
+    expand.transform = CGAffineTransformMakeRotation(M_PI_2); /* points up while the panel is hidden */
     [self box:CGRectMake(0, 0, w, 48) color:[UIColor whiteColor] in:panel];
     tabs = [[[UIScrollView alloc] initWithFrame:CGRectMake(56, 0, w - 56, 48)] autorelease];
     [panel addSubview:tabs];
@@ -227,6 +231,7 @@ static const int kFirst[5] = {0, 0, 2, 4, 6}, kTabs[5] = {0, 2, 2, 2, 1};
         port.frame = CGRectMake(0, 64, w, tall);
         stage.transform = CGAffineTransformMake(s, 0, 0, s, tx, ty);
         panel.frame = CGRectMake(0, full ? self.bounds.size.height : 344, w, panel.bounds.size.height);
+        expand.transform = CGAffineTransformMakeRotation(full ? M_PI_2 : -M_PI_2);
         expand.center = CGPointMake(w - 26, (full ? self.bounds.size.height : 344) - 26);
     }];
 }
