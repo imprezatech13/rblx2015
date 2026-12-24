@@ -2,6 +2,7 @@
 #import <AVFoundation/AVFoundation.h>
 #import <CommonCrypto/CommonKeyDerivation.h>
 #import "game.h"
+#import "avatar.h"
 
 /* Accounts stay on this phone. Only a salted hash of each password is stored. */
 static NSData *HashPassword(NSString *password, NSString *salt) {
@@ -29,6 +30,7 @@ static NSDictionary *SavedAccounts(void) {
     UILabel *helloLabel;
     UIButton *gameBox;
     GameView *game;
+    AvatarView *editor;
     UITextField *loginName, *loginPass;
     UIView *loginFade;
     UILabel *loginHint;
@@ -61,7 +63,7 @@ static NSDictionary *SavedAccounts(void) {
         [button addTarget:self action:actions[i] forControlEvents:UIControlEventTouchUpInside];
         [menu addSubview:button];
     }
-    [UIView animateWithDuration:0.3 delay:3.0 options:UIViewAnimationOptionCurveEaseInOut
+    [UIView animateWithDuration:0.5 delay:3.0 options:UIViewAnimationOptionCurveEaseInOut
         animations:^{ menu.alpha = 1.0; } completion:nil];
     [menu release];
 }
@@ -127,6 +129,7 @@ static NSDictionary *SavedAccounts(void) {
 - (void)enterAs:(NSString *)name {
     [greetName release];
     greetName = [name copy];
+    [[NSUserDefaults standardUserDefaults] setObject:name forKey:@"current"];
     [self hideKeyboard];
     [sheet removeFromSuperview];
     sheet = nil;
@@ -308,6 +311,21 @@ static NSDictionary *SavedAccounts(void) {
     homeView.image = [UIImage imageNamed:pages[tab.tag]];
     helloLabel.hidden = (tab.tag != 0);
     gameBox.hidden = (tab.tag != 1);
+    if (tab.tag == 2 && !editor) {
+        editor = [[AvatarView alloc] initInView:self.view target:self exit:@selector(exitEditor)];
+        [self setNeedsStatusBarAppearanceUpdate];
+    }
+}
+- (UIStatusBarStyle)preferredStatusBarStyle {
+    return editor ? UIStatusBarStyleLightContent : UIStatusBarStyleDefault;
+}
+- (void)exitEditor {
+    [editor stop];
+    [editor release];
+    editor = nil;
+    homeView.image = [UIImage imageNamed:@"home.png"];
+    helloLabel.hidden = NO;
+    [self setNeedsStatusBarAppearanceUpdate];
 }
 - (BOOL)prefersStatusBarHidden {
     return game != nil;
