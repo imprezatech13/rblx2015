@@ -3,7 +3,7 @@
 #import "character.h"
 
 static const int kCounts[7] = {8, 8, 8, 8, 8, 8, 8};
-static NSString *const kSections[7] = {@"Shirts", @"Pants", @"Faces", @"Skin Tone", @"Hats", @"Back", @"Animations"};
+static NSString *const kSections[7] = {@"Shirts", @"Pants", @"Characters", @"Skin Tone", @"Hats", @"Back", @"Animations"};
 /* category -> first section and number of sections; category 0 is "currently wearing" */
 static const int kFirst[5] = {0, 0, 2, 4, 6}, kTabs[5] = {0, 2, 2, 2, 1};
 
@@ -125,7 +125,7 @@ static const int kFirst[5] = {0, 0, 2, 4, 6}, kTabs[5] = {0, 2, 2, 2, 1};
 /* The five round category buttons; closed, only the current one shows. */
 - (void)fillPill:(BOOL)open {
     for (UIView *v in [NSArray arrayWithArray:pill.subviews]) [v removeFromSuperview];
-    NSString *icons[5] = {@"ic-history.png", @"ic-bundle-white.png", @"ic-face.png", @"ic-star.png", @"ic-avatareditor.png"};
+    NSString *icons[5] = {@"ic-history.png", @"ic-bundle-white.png", @"ic-head.png", @"ic-star.png", @"ic-avatareditor.png"};
     for (int n = 0; n < (open ? 5 : 1); n++) {
         int c = open ? n : category;
         UIButton *b = [self button:CGRectMake(n * 48, 0, 40, 40) image:nil action:@selector(pickCategory:) in:pill];
@@ -185,6 +185,19 @@ static const int kFirst[5] = {0, 0, 2, 4, 6}, kTabs[5] = {0, 2, 2, 2, 1};
     title.textAlignment = NSTextAlignmentLeft;
     title.textColor = Hex(0x888888);
     int count = kind < 0 ? 8 : kCounts[kind];
+    if (kind == 2) { /* grey character, then skeleton */
+        for (int n = 0; n < 2; n++) {
+            UIButton *b = [self button:CGRectMake(8 + n * (side + 8), 28, side, side) image:nil action:@selector(pickCharacter:) in:grid];
+            b.tag = n;
+            b.backgroundColor = Hex(0xC4C4C4);
+            if ((wear[2] == 1) == (n == 1)) {
+                UIImageView *mark = [[[UIImageView alloc] initWithImage:[UIImage imageNamed:@"ic-selector.png"]] autorelease];
+                mark.frame = b.bounds;
+                [b addSubview:mark];
+            }
+        }
+        count = 0;
+    }
     for (int n = 0; n < count; n++) { /* empty grey boxes that do nothing */
         [self box:CGRectMake(8 + (n % 4) * (side + 8), 28 + (n / 4) * (side + 8), side, side) color:Hex(0xC4C4C4) in:grid];
     }
@@ -192,12 +205,19 @@ static const int kFirst[5] = {0, 0, 2, 4, 6}, kTabs[5] = {0, 2, 2, 2, 1};
     grid.alpha = 0;
     [UIView animateWithDuration:0.25 animations:^{ grid.alpha = 1; }];
 }
+- (void)pickCharacter:(UIButton *)b {
+    wear[2] = (int)b.tag;
+    SaveWear(wear);
+    DressCharacter(body, wear);
+    [self showGrid];
+}
+
 /* Zooms the room and character together, like the camera moving. */
 - (void)frameCamera {
     CGFloat w = self.bounds.size.width, tall = full ? self.bounds.size.height - 64 : 280;
     float x = 250, y = 295, s = full ? 1.0f : 0.82f;
     if (!full) {
-        if (kind == 2 || kind == 4) { y = 190; s = 1.6f; }
+        if (kind == 4) { y = 190; s = 1.6f; }
         if (kind == 0 || kind == 5) { y = 275; s = 1.35f; }
         if (kind == 1) { y = 375; s = 1.5f; }
     }
