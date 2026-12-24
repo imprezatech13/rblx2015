@@ -67,11 +67,18 @@ void DressCharacter(SCNNode *node, const int *wear) {
 void PoseCharacter(SCNNode *node, int anim, float time) {
     const float *frames[8] = { kIdle, kRun, kJump, kFall, kWalk, kClimb, kSit, kDance };
     const int lengths[8] = { kIdleFrames, kRunFrames, kJumpFrames, kFallFrames, kWalkFrames, kClimbFrames, kSitFrames, kDanceFrames };
-    int frame = (int)(time * 30);
-    frame = anim == 2 || anim == 6 ? MIN(frame, lengths[anim] - 1) : frame % (lengths[anim] - 1);
+    /* blend between the two nearest frames so it stays smooth at 60 frames a second */
+    int count = lengths[anim] - 1;
+    float at = time * 30;
+    at = anim == 2 || anim == 6 ? MIN(at, count) : fmodf(at, count);
+    int frame = (int)at;
+    float part = at - frame;
     NSArray *body = node.childNodes;
-    SCNMatrix4 m[6];
+    SCNMatrix4 m[6], after[6];
     memcpy(m, frames[anim] + frame * 96, sizeof(m));
+    memcpy(after, frames[anim] + MIN(frame + 1, count) * 96, sizeof(after));
+    float *a = (float *)m, *b = (float *)after;
+    for (int n = 0; n < 96; n++) a[n] += (b[n] - a[n]) * part;
     for (int i = 0; i < 6; i++) [(SCNNode *)[body objectAtIndex:i] setTransform:m[i]];
     /* hat follows the head, back item follows the torso */
     for (int h = 0; h < 2; h++) {
