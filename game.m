@@ -141,7 +141,8 @@ static UIImage *Tile(void) {
     UIImageView *cover = [self image:@"ic-loading.png" frame:self.bounds];
     cover.contentMode = UIViewContentModeScaleToFill;
     UIImageView *ring = [[[UIImageView alloc] initWithImage:[UIImage imageNamed:@"ic-spinner.png"]] autorelease];
-    ring.frame = CGRectMake(w * 1126 / 1334, h * 589 / 750, 62, 62);
+    CGFloat side = h * 124 / 750; /* scales with the screen, like the picture behind it */
+    ring.frame = CGRectMake(w * 1188 / 1334 - side / 2, h * 651 / 750 - side / 2, side, side);
     [cover addSubview:ring];
     CABasicAnimation *spin = [CABasicAnimation animationWithKeyPath:@"transform.rotation.z"];
     spin.toValue = [NSNumber numberWithDouble:2 * M_PI];
