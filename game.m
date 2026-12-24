@@ -1,7 +1,7 @@
 #import <SceneKit/SceneKit.h>
 #import <QuartzCore/QuartzCore.h>
 #import "game.h"
-#import "meshes.h"
+#import "character.h"
 
 static SCNGeometry *Colored(SCNGeometry *g, id contents) {
     SCNMaterial *m = [SCNMaterial material];
@@ -9,30 +9,6 @@ static SCNGeometry *Colored(SCNGeometry *g, id contents) {
     m.doubleSided = YES;
     g.materials = [NSArray arrayWithObject:m];
     return g;
-}
-
-/* One body part of character.glb. */
-static SCNGeometry *Part(int p) {
-    int count = kVerts[p];
-    SCNVector3 *pos = malloc(count * sizeof(SCNVector3));
-    SCNVector3 *nor = malloc(count * sizeof(SCNVector3));
-    for (int i = 0; i < count; i++) {
-        pos[i] = SCNVector3Make(kPos[p][i*3], kPos[p][i*3+1], kPos[p][i*3+2]);
-        nor[i] = SCNVector3Make(kNor[p][i*3], kNor[p][i*3+1], kNor[p][i*3+2]);
-    }
-    NSData *data = [NSData dataWithBytes:kIdx[p] length:kCount[p] * sizeof(unsigned short)];
-    SCNGeometry *g = [SCNGeometry geometryWithSources:[NSArray arrayWithObjects:
-            [SCNGeometrySource geometrySourceWithVertices:pos count:count],
-            [SCNGeometrySource geometrySourceWithNormals:nor count:count],
-            /* 32-bit floats: CGPoint is 64-bit, which iOS 9 SceneKit cannot draw */
-            [SCNGeometrySource geometrySourceWithData:[NSData dataWithBytes:kTex[p] length:count * 2 * sizeof(float)]
-                semantic:SCNGeometrySourceSemanticTexcoord vectorCount:count floatComponents:YES
-                componentsPerVector:2 bytesPerComponent:sizeof(float) dataOffset:0 dataStride:2 * sizeof(float)], nil]
-        elements:[NSArray arrayWithObject:[SCNGeometryElement geometryElementWithData:data
-            primitiveType:SCNGeometryPrimitiveTypeTriangles primitiveCount:kCount[p] / 3 bytesPerIndex:2]]];
-    free(pos);
-    free(nor);
-    return Colored(g, [UIImage imageNamed:@"skin.png"]);
 }
 
 /* One baseplate square with a darker edge, so movement is easy to see. */
@@ -51,7 +27,7 @@ static UIImage *Tile(void) {
     id target;
     SEL exitAction;
     CADisplayLink *link;
-    SCNNode *player, *camYaw, *camPitch, *parts[6];
+    SCNNode *player, *camYaw, *camPitch;
     int anim;
     float animTime;
     UIImageView *stick, *jumpImage;
@@ -76,10 +52,11 @@ static UIImage *Tile(void) {
 
     player = [SCNNode node];
     [scene.rootNode addChildNode:player];
-    for (int i = 0; i < 6; i++) {
-        parts[i] = [SCNNode nodeWithGeometry:Part(i)];
-        [player addChildNode:parts[i]];
-    }
+    int wear[7];
+    LoadWear(wear);
+    SCNNode *body = MakeCharacter();
+    DressCharacter(body, wear);
+    [player addChildNode:body];
 
     camYaw = [SCNNode node];
     camPitch = [SCNNode node];
@@ -192,16 +169,8 @@ static UIImage *Tile(void) {
     BOOL air = height > 0;
     int next = air ? (speedUp > 0 ? 2 : 3) : (moving ? 1 : 0);
     if (next != anim) { anim = next; animTime = 0; }
-    const float *frames[4] = { kIdle, kRun, kJump, kFall };
-    const int lengths[4] = { kIdleFrames, kRunFrames, kJumpFrames, kFallFrames };
-    int frame = (int)(animTime * 30);
-    frame = (anim == 2) ? MIN(frame, lengths[anim] - 1) : frame % (lengths[anim] - 1);
     animTime += dt;
-    for (int i = 0; i < 6; i++) {
-        SCNMatrix4 m;
-        memcpy(&m, frames[anim] + (frame * 6 + i) * 16, sizeof(m));
-        parts[i].transform = m;
-    }
+    PoseCharacter([player.childNodes objectAtIndex:0], anim, animTime);
 
     camYaw.position = SCNVector3Make(p.x, p.y + 4, p.z);
     camYaw.eulerAngles = SCNVector3Make(0, yaw, 0);
