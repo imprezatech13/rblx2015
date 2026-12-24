@@ -8,24 +8,29 @@ UIColor *Hex(int c) {
 }
 
 /* One body part of character.glb. */
-static SCNGeometry *Part(int p) {
-    int count = kVerts[p];
+static SCNGeometry *Part(int p, BOOL skeleton) {
+    int count = skeleton ? kSVerts[p] : kVerts[p];
+    int indices = skeleton ? kSCount[p] : kCount[p];
+    const float *vp = skeleton ? kSPos[p] : kPos[p];
+    const float *vn = skeleton ? kSNor[p] : kNor[p];
+    const float *vt = skeleton ? kSTex[p] : kTex[p];
+    const unsigned short *vi = skeleton ? kSIdx[p] : kIdx[p];
     SCNVector3 *pos = malloc(count * sizeof(SCNVector3));
     SCNVector3 *nor = malloc(count * sizeof(SCNVector3));
     for (int i = 0; i < count; i++) {
-        pos[i] = SCNVector3Make(kPos[p][i*3], kPos[p][i*3+1], kPos[p][i*3+2]);
-        nor[i] = SCNVector3Make(kNor[p][i*3], kNor[p][i*3+1], kNor[p][i*3+2]);
+        pos[i] = SCNVector3Make(vp[i*3], vp[i*3+1], vp[i*3+2]);
+        nor[i] = SCNVector3Make(vn[i*3], vn[i*3+1], vn[i*3+2]);
     }
-    NSData *data = [NSData dataWithBytes:kIdx[p] length:kCount[p] * sizeof(unsigned short)];
+    NSData *data = [NSData dataWithBytes:vi length:indices * sizeof(unsigned short)];
     SCNGeometry *g = [SCNGeometry geometryWithSources:[NSArray arrayWithObjects:
             [SCNGeometrySource geometrySourceWithVertices:pos count:count],
             [SCNGeometrySource geometrySourceWithNormals:nor count:count],
             /* 32-bit floats: CGPoint is 64-bit, which iOS 9 SceneKit cannot draw */
-            [SCNGeometrySource geometrySourceWithData:[NSData dataWithBytes:kTex[p] length:count * 2 * sizeof(float)]
+            [SCNGeometrySource geometrySourceWithData:[NSData dataWithBytes:vt length:count * 2 * sizeof(float)]
                 semantic:SCNGeometrySourceSemanticTexcoord vectorCount:count floatComponents:YES
                 componentsPerVector:2 bytesPerComponent:sizeof(float) dataOffset:0 dataStride:2 * sizeof(float)], nil]
         elements:[NSArray arrayWithObject:[SCNGeometryElement geometryElementWithData:data
-            primitiveType:SCNGeometryPrimitiveTypeTriangles primitiveCount:kCount[p] / 3 bytesPerIndex:2]]];
+            primitiveType:SCNGeometryPrimitiveTypeTriangles primitiveCount:indices / 3 bytesPerIndex:2]]];
     free(pos);
     free(nor);
     return g;
@@ -41,22 +46,27 @@ static void Paint(SCNGeometry *g, id contents) {
 /* children 0-5 are body parts, 6 is the hat, 7 the back item (both follow a part) */
 SCNNode *MakeCharacter(void) {
     SCNNode *node = [SCNNode node];
-    for (int i = 0; i < 6; i++) [node addChildNode:[SCNNode nodeWithGeometry:Part(i)]];
+    for (int i = 0; i < 6; i++) [node addChildNode:[SCNNode nodeWithGeometry:Part(i, NO)]];
     [node addChildNode:[SCNNode node]];
     [node addChildNode:[SCNNode node]];
     return node;
 }
 
-/* Plain grey all over. */
+/* wear[2] is the character: 0 is plain grey, 1 is the skeleton */
 void DressCharacter(SCNNode *node, const int *wear) {
-    NSArray *body = node.childNodes;
-    for (int i = 0; i < 6; i++) Paint([(SCNNode *)[body objectAtIndex:i] geometry], Hex(0xA3A2A5));
+    BOOL skeleton = wear[2] == 1;
+    for (int i = 0; i < 6; i++) {
+        SCNGeometry *g = Part(i, skeleton);
+        Paint(g, skeleton ? (id)[UIImage imageNamed:@"ic-skeleton.png"] : (id)Hex(0xA3A2A5));
+        g.firstMaterial.diffuse.wrapS = SCNWrapModeRepeat;
+        g.firstMaterial.diffuse.wrapT = SCNWrapModeRepeat;
+        [(SCNNode *)[node.childNodes objectAtIndex:i] setGeometry:g];
+    }
 }
 
 void PoseCharacter(SCNNode *node, int anim, float time) {
     const float *frames[8] = { kIdle, kRun, kJump, kFall, kWalk, kClimb, kSit, kDance };
     const int lengths[8] = { kIdleFrames, kRunFrames, kJumpFrames, kFallFrames, kWalkFrames, kClimbFrames, kSitFrames, kDanceFrames };
-    anim = 0; /* everyone just idles */
     int frame = (int)(time * 30);
     frame = anim == 2 || anim == 6 ? MIN(frame, lengths[anim] - 1) : frame % (lengths[anim] - 1);
     NSArray *body = node.childNodes;
