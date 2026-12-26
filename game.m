@@ -44,9 +44,10 @@ static UIImage *Tile(void) {
     NSMutableArray *nodes;
     float px, py, pz, spin, dead;
     int stage;
-    BOOL ground, coil, carpet, laser, climbing;
-    UILabel *stageLabel, *note;
+    BOOL ground, climbing;
     SCNNode *rug;
+    SCNVector3 start[6], place[6], fly[6], twirl[6];
+    float turned[6];
     SCNMatrix4 from[6]; /* the pose being blended away from */
     CGPoint joy, lastDrag;
     float yaw, pitch, height, speedUp;
@@ -141,29 +142,6 @@ static UIImage *Tile(void) {
     knob.center = stick.center;
     stick.alpha = knob.alpha = jumpImage.alpha = 0.8;
 
-    NSString *titles[4] = { @"Boom Box Pass (NEW)", @"GRAV COIL", @"LASER GUN", @"MAGIC CARPET" };
-    int tints[4] = { 0xD99030, 0x4472D0, 0xD01018, 0x5A8A18 };
-    for (int i = 0; i < 4; i++) {
-        UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom];
-        b.frame = CGRectMake(w - 118, 62 + i * 30, 110, 28);
-        b.tag = i;
-        b.backgroundColor = Hex(tints[i]);
-        b.layer.borderWidth = 2;
-        [b setTitle:titles[i] forState:UIControlStateNormal];
-        b.titleLabel.font = [UIFont boldSystemFontOfSize:12];
-        b.titleLabel.adjustsFontSizeToFitWidth = YES;
-        [b addTarget:self action:@selector(gear:) forControlEvents:UIControlEventTouchUpInside];
-        [self addSubview:b];
-    }
-    stageLabel = [[[UILabel alloc] initWithFrame:CGRectMake(110, 8, w - 220, 28)] autorelease];
-    note = [[[UILabel alloc] initWithFrame:CGRectMake(w / 2 - 170, 50, 340, 28)] autorelease];
-    for (UILabel *l in [NSArray arrayWithObjects:stageLabel, note, nil]) {
-        l.textColor = [UIColor whiteColor];
-        l.textAlignment = NSTextAlignmentCenter;
-        l.font = [UIFont boldSystemFontOfSize:15];
-        l.adjustsFontSizeToFitWidth = YES;
-        [self addSubview:l];
-    }
     [self respawn];
 
     UILabel *empty = [[[UILabel alloc] initWithFrame:CGRectMake((w - 300) / 2, (h - 160) / 2, 300, 160)] autorelease];
@@ -205,22 +183,63 @@ static UIImage *Tile(void) {
     vx = vz = speedUp = dead = 0;
     heading = M_PI;
     yaw = M_PI; /* look down the course */
-    stageLabel.text = [NSString stringWithFormat:@"%d. %@", stage + 1, kStages[stage]];
-    note.text = @"";
 }
-- (void)gear:(UIButton *)b {
-    if (b.tag == 0) { note.text = @"The Boom Box pass isn't available offline"; return; }
-    BOOL *on = b.tag == 1 ? &coil : b.tag == 2 ? &laser : &carpet;
-    *on = !*on;
-    b.layer.borderColor = (*on ? [UIColor whiteColor] : [UIColor blackColor]).CGColor;
-    rug.hidden = !carpet;
-    note.text = @"";
+/* The six body parts come loose and tumble about, bouncing off the map. */
+- (void)fallApart {
+    dead = 2.5f;
+    SCNNode *body = [player.childNodes objectAtIndex:1];
+    for (int i = 0; i < 6; i++) {
+        SCNNode *part = [body.childNodes objectAtIndex:i];
+        SCNVector3 c;
+        CGFloat radius;
+        [part.geometry getBoundingSphereCenter:&c radius:&radius];
+        SCNMatrix4 m = part.transform;
+        SCNVector3 at = SCNVector3Make(m.m11 * c.x + m.m21 * c.y + m.m31 * c.z + m.m41,
+                                       m.m12 * c.x + m.m22 * c.y + m.m32 * c.z + m.m42,
+                                       m.m13 * c.x + m.m23 * c.y + m.m33 * c.z + m.m43);
+        from[i] = m;
+        start[i] = place[i] = at;
+        fly[i] = SCNVector3Make((int)arc4random_uniform(17) - 8, 8 + arc4random_uniform(14), (int)arc4random_uniform(17) - 8);
+        twirl[i] = SCNVector3Make((int)arc4random_uniform(200) - 100, (int)arc4random_uniform(200) - 100, (int)arc4random_uniform(200) - 100);
+        turned[i] = 0;
+    }
 }
-- (void)shoot {
-    SCNNode *beam = [SCNNode nodeWithGeometry:Colored([SCNBox boxWithWidth:0.25 height:0.25 length:60 chamferRadius:0], [UIColor redColor])];
-    beam.position = SCNVector3Make(0, 3, -31);
-    [player addChildNode:beam];
-    [beam runAction:[SCNAction sequence:[NSArray arrayWithObjects:[SCNAction fadeOutWithDuration:0.25], [SCNAction removeFromParentNode], nil]]];
+- (void)tumble:(float)dt {
+    SCNNode *body = [player.childNodes objectAtIndex:1];
+    const float *all = level.bytes;
+    int count = (int)(level.length / (PART * 4));
+    float cs = cosf(heading), sn = sinf(heading);
+    for (int i = 0; i < 6; i++) {
+        fly[i].y = MAX(-90.0f, fly[i].y - 120 * dt);
+        place[i].x += fly[i].x * dt;
+        place[i].y += fly[i].y * dt;
+        place[i].z += fly[i].z * dt;
+        /* collide in map space, then bring the push back into the player's space */
+        float c[3] = { px + place[i].x * cs + place[i].z * sn, py + place[i].y, pz - place[i].x * sn + place[i].z * cs };
+        const float *f = all;
+        for (int n = 0; n < count; n++, f += PART) {
+            float push[3];
+            if (f[19] < 0.5f || !Push(f, f + 3, c, 0.6f, push)) continue;
+            for (int k = 0; k < 3; k++) c[k] += push[k];
+            place[i].x += push[0] * cs - push[2] * sn;
+            place[i].y += push[1];
+            place[i].z += push[0] * sn + push[2] * cs;
+            if (push[1] > 0) { /* bounce a little and slide to a stop */
+                fly[i].y = fly[i].y < -12 ? -fly[i].y * 0.3f : 0;
+                fly[i].x *= 0.85f;
+                fly[i].z *= 0.85f;
+                twirl[i].x *= 0.85f;
+                twirl[i].y *= 0.85f;
+                twirl[i].z *= 0.85f;
+            }
+        }
+        float speed = sqrtf(twirl[i].x * twirl[i].x + twirl[i].y * twirl[i].y + twirl[i].z * twirl[i].z);
+        turned[i] += speed / 15 * dt;
+        float len = speed + 0.001f;
+        SCNMatrix4 m = SCNMatrix4Mult(from[i], SCNMatrix4MakeTranslation(-start[i].x, -start[i].y, -start[i].z));
+        m = SCNMatrix4Mult(m, SCNMatrix4MakeRotation(turned[i], twirl[i].x / len, twirl[i].y / len, twirl[i].z / len));
+        [(SCNNode *)[body.childNodes objectAtIndex:i] setTransform:SCNMatrix4Mult(m, SCNMatrix4MakeTranslation(place[i].x, place[i].y, place[i].z))];
+    }
 }
 
 /* Moves the player through the map in small steps and handles what gets touched. */
@@ -259,12 +278,11 @@ static UIImage *Tile(void) {
             for (int s = 0; s < 3; s++) {
                 float c[3] = { px, py + heights[s], pz }, push[3];
                 if (!Push(f, R, c, 1.0f, push)) continue;
-                if (kind == KILL || kind == KILLSPIN) { dead = 1.2f; note.text = @"Oof!"; return; }
+                if (kind == KILL || kind == KILLSPIN) { [self fallApart]; return; }
                 if (kind == TELEPORT) { px = f[23]; py = f[24] + 1; pz = f[25]; return; }
                 if (kind == SPAWN && (int)f[22] != stage) {
                     stage = (int)f[22];
                     [[NSUserDefaults standardUserDefaults] setInteger:stage forKey:@"stage"];
-                    stageLabel.text = [NSString stringWithFormat:@"%d. %@", stage + 1, kStages[stage]];
                 }
                 if (!solid) continue;
                 if ((int)f[20] == 4 && (fabsf(joy.x) + fabsf(joy.y)) > 0.2f) climbing = YES;
@@ -283,7 +301,7 @@ static UIImage *Tile(void) {
             }
         }
     }
-    if (py < -160) { dead = 0.8f; note.text = @"Oof!"; }
+    if (py < -160) [self fallApart];
 }
 
 - (void)stop {
@@ -300,6 +318,18 @@ static UIImage *Tile(void) {
     /* real time between frames, so a slow frame does not cause a jolt */
     float dt = last ? MIN(link.timestamp - last, 0.05) : 1.0f / 60.0f;
     last = link.timestamp;
+    if (dead > 0) { /* in pieces: only the camera still works */
+        dead -= dt;
+        [self tumble:dt];
+        if (dead <= 0) {
+            [self respawn];
+            anim = -1;
+        }
+        camYaw.eulerAngles = SCNVector3Make(0, yaw, 0);
+        camPitch.eulerAngles = SCNVector3Make(-pitch, 0, 0);
+        [(SCNNode *)[camPitch.childNodes objectAtIndex:0] setPosition:SCNVector3Make(0, 0, zoom)];
+        return;
+    }
     float forward = -joy.y, side = joy.x;
     float ease = 1 - expf(-10 * dt); /* speed up and slow down gently */
     vx += ((-sinf(yaw) * forward + cosf(yaw) * side) * 16 - vx) * ease;
@@ -308,13 +338,9 @@ static UIImage *Tile(void) {
     BOOL moving = speed > 1.0f;
 
     if (jumpTouch && ground && !loading) speedUp = 53; /* Roblox-style jump: 7.2 studs high */
-    speedUp = MAX(-150.0f, speedUp - (coil ? 55.0f : 196.2f) * dt);
-    if (carpet) speedUp = jumpTouch ? 18 : -6; /* hold jump to rise */
+    speedUp = MAX(-150.0f, speedUp - 196.2f * dt);
     if (climbing) speedUp = 12;
-    if (dead > 0) {
-        dead -= dt;
-        if (dead <= 0) [self respawn];
-    } else if (!loading) {
+    if (!loading) {
         [self physics:dt];
     }
     SCNVector3 p = SCNVector3Make(px, py, pz);
@@ -327,7 +353,7 @@ static UIImage *Tile(void) {
     player.eulerAngles = SCNVector3Make(0, heading, 0);
 
     SCNNode *body = [player.childNodes objectAtIndex:1];
-    int next = !ground && !carpet && fabsf(speedUp) > 8 ? (speedUp > 0 ? 2 : 3) : (moving && !carpet ? 1 : 0);
+    int next = !ground && fabsf(speedUp) > 8 ? (speedUp > 0 ? 2 : 3) : (moving ? 1 : 0);
     if (next != anim) {
         for (int i = 0; i < 6; i++) from[i] = [(SCNNode *)[body.childNodes objectAtIndex:i] transform];
         blend = anim < 0 ? 1 : 0;
@@ -386,7 +412,6 @@ static UIImage *Tile(void) {
         } else if (!camTouch) {
             camTouch = touch;
             lastDrag = at;
-            if (laser) [self shoot];
         } else if (!pinchTouch) {
             pinchTouch = touch;
             CGPoint other = [camTouch locationInView:self];
