@@ -1,0 +1,1 @@
+static NSString *const kStages[18] = {@"French Fries",@"Ketchup & Mustard Checkers",@"Spilled Soda",@"Spilled Sauces",@"Fast Food Jumps",@"Which Fry????",@"Ball Pit of Doom!",@"Vent Escape Pt. 1",@"Vent Escape Pt. 2",@"McDonalds Signs",@"Truss Climb",@"Balance",@"Giant Clown!",@"Cheese Jumps",@"Milk Shake Madness",@"Kitchen Knives",@"Burger Jumps",@"Winners"};
