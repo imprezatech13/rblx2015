@@ -178,8 +178,8 @@ static UIImage *Tile(void) {
     last = link.timestamp;
     float forward = -joy.y, side = joy.x;
     float ease = 1 - expf(-10 * dt); /* speed up and slow down gently */
-    vx += ((-sinf(yaw) * forward + cosf(yaw) * side) * 12 - vx) * ease;
-    vz += ((-cosf(yaw) * forward - sinf(yaw) * side) * 12 - vz) * ease;
+    vx += ((-sinf(yaw) * forward + cosf(yaw) * side) * 16 - vx) * ease;
+    vz += ((-cosf(yaw) * forward - sinf(yaw) * side) * 16 - vz) * ease;
     float speed = sqrtf(vx * vx + vz * vz);
     BOOL moving = speed > 1.0f;
 
@@ -207,7 +207,7 @@ static UIImage *Tile(void) {
         anim = next;
         animTime = 0;
     }
-    animTime += anim == 1 ? dt * MAX(0.45f, speed / 14) : dt;
+    animTime += anim == 1 ? dt * MAX(0.45f, speed / 16) : dt;
     PoseCharacter(body, anim, animTime);
     blend = MIN(1.0f, blend + dt / 0.1f);
     if (blend < 1) {
