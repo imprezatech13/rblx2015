@@ -37,7 +37,7 @@ static UIImage *Tile(void) {
     UITouch *jumpTouch, *pinchTouch;
     float zoom;
     CGFloat pinch; /* gap between the two zooming fingers */
-    float vx, vz, heading, camY, blend;
+    float vx, vz, heading, blend;
     CFTimeInterval last;
     SCNMatrix4 from[6]; /* the pose being blended away from */
     CGPoint joy, lastDrag;
@@ -183,8 +183,8 @@ static UIImage *Tile(void) {
     float speed = sqrtf(vx * vx + vz * vz);
     BOOL moving = speed > 1.0f;
 
-    if (jumpTouch && height <= 0 && !loading) speedUp = 44;
-    speedUp -= 150 * dt;
+    if (jumpTouch && height <= 0 && !loading) speedUp = 53; /* Roblox-style jump: 7.2 studs high */
+    speedUp -= 196.2f * dt; /* Roblox gravity */
     height += speedUp * dt;
     if (height <= 0) { height = 0; speedUp = 0; }
     SCNVector3 p = player.position;
@@ -220,8 +220,8 @@ static UIImage *Tile(void) {
         }
     }
 
-    camY += (p.y - camY) * (1 - expf(-25 * dt)); /* stiff, with just enough give to hide jolts */
-    camYaw.position = SCNVector3Make(p.x, camY + 4, p.z);
+    /* the camera is locked to the character, as in Roblox */
+    camYaw.position = SCNVector3Make(p.x, p.y + 4, p.z);
     camYaw.eulerAngles = SCNVector3Make(0, yaw, 0);
     camPitch.eulerAngles = SCNVector3Make(-pitch, 0, 0);
     [(SCNNode *)[camPitch.childNodes objectAtIndex:0] setPosition:SCNVector3Make(0, 0, zoom)];
