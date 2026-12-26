@@ -5,7 +5,7 @@
 static const int kCounts[7] = {8, 8, 8, 8, 8, 8, 8};
 static NSString *const kSections[7] = {@"Shirts", @"Pants", @"Characters", @"Skin Tone", @"Hats", @"Back", @"Animations"};
 /* category -> first section and number of sections; category 0 is "currently wearing" */
-static const int kFirst[5] = {0, 0, 2, 4, 6}, kTabs[5] = {0, 2, 2, 2, 1};
+static const int kFirst[5] = {0, 0, 2, 4, 6}, kTabs[5] = {0, 2, 1, 2, 1};
 
 @implementation AvatarView {
     id target;
